@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>gLTF Tilt + Mouse Rotate</title>
+  <style>
+    body { margin: 0; background: #000; overflow: hidden; }
+    #status {
+      position: absolute; top: 10px; left: 10px;
+      color: white; font-family: sans-serif; font-size: 14px;
+      background: rgba(0,0,0,0.4); padding: 5px 8px; border-radius: 4px;
+    }
+  </style>
+</head>
+<body>
+<div id="status">Loading model…</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+const statusEl = document.getElementById('status');
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(window.innerWidth, window.innerHeight);
+document.body.appendChild(renderer.domElement);
+
+scene.add(new THREE.DirectionalLight(0xffffff, 1).position.set(5, 5, 5));
+scene.add(new THREE.AmbientLight(0xffffff, 0.4));
+
+camera.position.z = 3;
+let model;
+
+// ===== CHANGE TO YOUR FILE PATH =====
+const defaultModelURL = "C:/Test Visual studio/Rotate glTF by tilting and mouse over/cube rotate test.glb"; 
+
+async function loadModel(url) {
+  try {
+    const loader = new GLTFLoader();
+    const gltf = await loader.loadAsync(url);
+    model = gltf.scene;
+    scene.add(model);
+    statusEl.textContent = "Model loaded";
+  } catch (err) {
+    console.error("Model load failed:", err);
+    statusEl.textContent = "❌ Model failed to load";
+  }
+}
+loadModel(defaultModelURL);
+
+// ===== Rotation Targets =====
+let targetRotX = 0;
+let targetRotY = 0;
+let isPhoneGyro = false;
+
+// ===== Device Tilt (phones) =====
+if (typeof DeviceOrientationEvent !== 'undefined' &&
+    typeof DeviceOrientationEvent.requestPermission === 'function') {
+  const btn = document.createElement('button');
+  btn.textContent = "Enable motion";
+  Object.assign(btn.style, {
+    position: 'absolute', top: '40px', left: '10px',
+    zIndex: 100, padding: '8px', borderRadius: '4px'
+  });
+  btn.onclick = () => {
+    DeviceOrientationEvent.requestPermission().then(state => {
+      if (state === 'granted') {
+        window.addEventListener('deviceorientation', handleOrientation);
+        isPhoneGyro = true;
+        btn.remove();
+      }
+    }).catch(console.error);
+  };
+  document.body.appendChild(btn);
+} else {
+  window.addEventListener('deviceorientation', handleOrientation);
+  isPhoneGyro = true;
+}
+
+function handleOrientation(event) {
+  const beta = event.beta || 0;  // front-back tilt
+  const gamma = event.gamma || 0; // left-right tilt
+  targetRotX = THREE.MathUtils.degToRad(beta) * 0.1;
+  targetRotY = THREE.MathUtils.degToRad(gamma) * 0.1;
+}
+
+// ===== Mouse Rotate (desktop) =====
+let mouseDown = false;
+let lastMouseX = 0;
+let lastMouseY = 0;
+
+window.addEventListener('mousedown', (e) => {
+  mouseDown = true;
+  lastMouseX = e.clientX;
+  lastMouseY = e.clientY;
+});
+
+window.addEventListener('mouseup', () => mouseDown = false);
+
+window.addEventListener('mousemove', (e) => {
+  if (!isPhoneGyro && mouseDown && model) {
+    const deltaX = e.clientX - lastMouseX;
+    const deltaY = e.clientY - lastMouseY;
+    targetRotY += deltaX * 0.005;
+    targetRotX += deltaY * 0.005;
+    lastMouseX = e.clientX;
+    lastMouseY = e.clientY;
+  }
+});
+
+// ===== Resize =====
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+// ===== Render Loop =====
+function animate() {
+  requestAnimationFrame(animate);
+  if (model) {
+    model.rotation.x += (targetRotX - model.rotation.x) * 0.1;
+    model.rotation.y += (targetRotY - model.rotation.y) * 0.1;
+  }
+  renderer.render(scene, camera);
+}
+animate();
+</script>
+</body>
+</html>
